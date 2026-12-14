@@ -1052,18 +1052,39 @@ return m[state.budget]||'未填';
 }
 
 /* ---- Submit to Sarah via Google Form ----
-   The form's 「問卷答案及結果摘要」 field is entry.817734861 (verified
-   against the live form), so the submit link prefills it via the
-   standard pp_url parameter. The text is kept compact so the URL
-   stays short enough for WhatsApp's in-app browser. Contact details
-   and consent are filled by the customer in the form itself — this
-   page never collects them. */
+   Entry IDs verified against the live form HTML (FB_PUBLIC_LOAD_DATA_)
+   on 2026-12-14: each question has its own field, so the submit link
+   prefills every answer separately (one column per question in the
+   form responses / spreadsheet) plus the combined summary field.
+   Consent, name, WhatsApp, email and remarks are filled by the
+   customer in the form itself — this page never collects them. */
 var GOOGLE_FORM_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSce3Rw_zC2Y2O7qgKWIFh82R-XEdX8TY-5xVhf93qIO3blcdA/viewform';
-var GOOGLE_FORM_SUMMARY_ENTRY = 'entry.817734861';
+var GOOGLE_FORM_SUMMARY_ENTRY = 'entry.817734861'; // 問卷答案及結果摘要
+var GOOGLE_FORM_FIELDS = [
+['entry.1826590960','age'],            // 年齡
+['entry.1176351088','lifeStage'],      // 人生狀況
+['entry.869930229','familyStage'],     // 家庭狀況
+['entry.50211269','dependents'],       // 受養人數目
+['entry.1972138846','income'],         // 收入
+['entry.593179392','breadwinner'],     // 是否經濟支柱
+['entry.210681363','mortgage'],        // 供樓／債務
+['entry.124583797','emergency'],       // 緊急儲蓄
+['entry.1239454291','companyMed'],     // 公司醫療保障
+['entry.535904211','personalMed'],     // 個人醫療保障
+['entry.1747850348','existingCover'],  // 現有人壽＋危疾保障
+['entry.353085046','retireSave'],      // 退休儲備
+['entry.113683735','worries'],         // 最擔心事項
+['entry.580851018','lifestyle'],       // 日常風險
+['entry.1169949293','goals'],          // 目標
+['entry.2088468566','budget'],         // 每月保費預算
+['entry.592266890','order'],           // 結果處理次序
+['entry.305344236','gap'],             // 保障缺口估算
+['entry.447387069','premium']          // 保費預算建議
+];
 function labelOf(map, value){ return map[value] || value || '未填'; }
-function submissionText(){
+function answerValues(){
 var r = lastResult;
-if(!r) return '';
+if(!r) return null;
 var lifeStageMap = {student:'學生',freshgrad:'社會新鮮人',working:'在職工作','pre-retire':'準備退休'};
 var familyStageMap = {single:'單身',couple:'已婚／同居，未有小朋友',family:'有小朋友嘅家庭',sandwich:'夾心階層'};
 var incomeMap = {low:'HK$20,000以下',mid1:'HK$20,000–40,000',mid2:'HK$40,001–70,000',high1:'HK$70,001–120,000',high2:'HK$120,000以上'};
@@ -1084,25 +1105,56 @@ if(r.goalOther) goalsText += '（其他：'+r.goalOther+'）';
 var orderText = r.sorted.map(function(k,i){
 return (k==='life'?'人壽另外檢視':(i+1)+meta[k].name.replace('保障','').replace('・年金・退休',''))+'（'+level(r.scores[k]).t+'）';
 }).join('→');
+return {
+age: labelOf({'18-29':'18–29歲','30-39':'30–39歲','40-49':'40–49歲','50-59':'50–59歲','60+':'60歲或以上'},state.age),
+lifeStage: labelOf(lifeStageMap,state.lifeStage),
+familyStage: labelOf(familyStageMap,state.familyStage),
+dependents: depText,
+income: labelOf(incomeMap,state.income),
+breadwinner: labelOf(breadwinnerMap,state.breadwinner),
+mortgage: labelOf(mortgageMap,state.mortgage),
+emergency: labelOf(emergencyMap,state.emergency),
+companyMed: labelOf(companyMedMap,state.companyMed),
+personalMed: labelOf(personalMedMap,state.personalMed),
+existingCover: labelOf(existingCoverMap,state.existingCover),
+retireSave: labelOf(retireSaveMap,state.retireSave),
+worries: worriesText,
+lifestyle: labelOf(lifestyleMap,state.lifestyle),
+goals: goalsText,
+budget: budgetText(),
+order: orderText,
+gap: '人壽缺口：'+(r.lifeGap>0?fmtWan(r.lifeGap):'暫未見明顯缺口')+'；危疾缺口：'+(r.ciGap>0?fmtWan(r.ciGap):'暫未見明顯缺口'),
+premium: '純保障約薪金10%（每月'+r.premiumRange.p10+'）；連儲蓄最多25%（每月'+r.premiumRange.p25+'）'
+};
+}
+function submissionText(){
+var r = lastResult;
+var a = answerValues();
+if(!r || !a) return '';
 var ls = [];
 ls.push('保險需要問卷提交（'+new Date().toLocaleDateString('zh-HK')+'）');
 ls.push('跟進顧問：沈曉晴 Sarah SUM · 財富管理顧問 · 個人保險代理牌照號碼：JJ3250 · 富衛人壽保險（百慕達）有限公司（於百慕達註冊成立之有限公司） · 電話／WhatsApp：(852) 6349 9997 · 電郵：sarah.hc.sum@fwdlife.com.hk · Instagram：@sumhiuching');
-ls.push('年齡：'+labelOf({'18-29':'18–29歲','30-39':'30–39歲','40-49':'40–49歲','50-59':'50–59歲','60+':'60歲或以上'},state.age)+'｜人生狀況：'+labelOf(lifeStageMap,state.lifeStage)+'｜家庭狀況：'+labelOf(familyStageMap,state.familyStage)+'｜受養人：'+depText);
-ls.push('收入：'+labelOf(incomeMap,state.income)+'｜經濟支柱：'+labelOf(breadwinnerMap,state.breadwinner)+'｜供樓/債務：'+labelOf(mortgageMap,state.mortgage)+'｜緊急儲蓄：'+labelOf(emergencyMap,state.emergency));
-ls.push('公司醫療：'+labelOf(companyMedMap,state.companyMed)+'｜個人醫療：'+labelOf(personalMedMap,state.personalMed)+'｜現有人壽+危疾：'+labelOf(existingCoverMap,state.existingCover)+'｜退休儲備：'+labelOf(retireSaveMap,state.retireSave));
-ls.push('擔心：'+worriesText);
-ls.push('日常風險：'+labelOf(lifestyleMap,state.lifestyle)+'｜目標：'+goalsText+'｜每月預算：'+budgetText());
+ls.push('年齡：'+a.age+'｜人生狀況：'+a.lifeStage+'｜家庭狀況：'+a.familyStage+'｜受養人：'+a.dependents);
+ls.push('收入：'+a.income+'｜經濟支柱：'+a.breadwinner+'｜供樓/債務：'+a.mortgage+'｜緊急儲蓄：'+a.emergency);
+ls.push('公司醫療：'+a.companyMed+'｜個人醫療：'+a.personalMed+'｜現有人壽+危疾：'+a.existingCover+'｜退休儲備：'+a.retireSave);
+ls.push('擔心：'+a.worries);
+ls.push('日常風險：'+a.lifestyle+'｜目標：'+a.goals+'｜每月預算：'+a.budget);
 ls.push('結果：'+r.summary);
-ls.push('處理次序：'+orderText);
-ls.push('人壽缺口：'+(r.lifeGap>0?fmtWan(r.lifeGap):'暫未見明顯缺口')+'；危疾缺口：'+(r.ciGap>0?fmtWan(r.ciGap):'暫未見明顯缺口'));
-ls.push('保費預算：純保障約薪金10%（每月'+r.premiumRange.p10+'）；連儲蓄最多25%（每月'+r.premiumRange.p25+'）');
+ls.push('處理次序：'+a.order);
+ls.push(a.gap);
+ls.push('保費預算：'+a.premium);
 ls.push('免責聲明：本問卷由沈曉晴個人製作及提供，與富衛人壽保險（百慕達）有限公司（FWD）無關，並非 FWD 官方工具或官方建議。結果只供初步參考，實際保障、保費及條款以保險公司正式文件為準。');
 return ls.join('\n');
 }
 function submitFormHref(){
 var text = submissionText();
-if(!text) return GOOGLE_FORM_URL;
-return GOOGLE_FORM_URL + '?usp=pp_url&' + GOOGLE_FORM_SUMMARY_ENTRY + '=' + encodeURIComponent(text);
+var a = answerValues();
+if(!text || !a) return GOOGLE_FORM_URL;
+var params = [GOOGLE_FORM_SUMMARY_ENTRY + '=' + encodeURIComponent(text)];
+GOOGLE_FORM_FIELDS.forEach(function(f){
+params.push(f[0] + '=' + encodeURIComponent(a[f[1]] || '未填'));
+});
+return GOOGLE_FORM_URL + '?usp=pp_url&' + params.join('&');
 }
 function updateSubmitLink(){
 var btn = document.getElementById('submitFormBtn');
